@@ -14,16 +14,17 @@ import { AppInput } from '@/design-system/components/AppInput'
 import { AppSelect } from '@/design-system/components/AppSelect'
 import { AppButton } from '@/design-system/components/AppButton'
 import { AppBadge } from '@/design-system/components/AppBadge'
+import { FormErrorSummary } from '@/design-system/components/FormErrorSummary'
 
 const clientSchema = z.object({
-  name: z.string().min(1, 'Nombre es requerido'),
+  name: z.string().min(1, 'Ingresa un nombre.'),
   legal_name: z.string().optional(),
   tax_id: z.string().optional(),
-  type: z.string().min(1, 'Tipo es requerido'),
+  type: z.string().min(1, 'Selecciona un tipo.'),
   industry: z.string().optional(),
   payment_terms: z.string().optional(),
-  contact_name: z.string().min(1, 'Nombre de contacto requerido'),
-  contact_email: z.string().email('Email inválido'),
+  contact_name: z.string().min(1, 'Ingresa el nombre del contacto.'),
+  contact_email: z.string().email('Ingresa un correo válido.'),
   contact_phone: z.string().optional(),
   contact_position: z.string().optional(),
 })
@@ -126,11 +127,7 @@ export function ClientCreatePage() {
         }
       />
 
-      {serverError && (
-        <div className="mb-6 rounded-[12px] border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-[13px] text-[#DC2626]">
-          {serverError}
-        </div>
-      )}
+      <FormErrorSummary show={Object.keys(errors).length > 0 || !!serverError} />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {/* Left column: form cards */}

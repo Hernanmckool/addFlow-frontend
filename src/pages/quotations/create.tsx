@@ -19,20 +19,35 @@ import { AppButton } from '@/design-system/components/AppButton'
 import { AppBadge } from '@/design-system/components/AppBadge'
 import { EmptyState } from '@/design-system/components/EmptyState'
 import { LoadingState } from '@/design-system/components/LoadingState'
+import { FormErrorSummary } from '@/design-system/components/FormErrorSummary'
 
-const itemSchema = z.object({
-  asset_id: z.string().min(1, 'Selecciona un activo'),
-  starts_at: z.string().min(1, 'Requerido'),
-  ends_at: z.string().min(1, 'Requerido'),
-  notes: z.string().optional(),
-})
+const itemSchema = z
+  .object({
+    asset_id: z.string().min(1, 'Selecciona un activo.'),
+    starts_at: z.string().min(1, 'Selecciona la fecha de inicio.'),
+    ends_at: z.string().min(1, 'Selecciona la fecha de fin.'),
+    notes: z.string().optional(),
+  })
+  .refine((d) => !d.starts_at || !d.ends_at || d.ends_at >= d.starts_at, {
+    message: 'La fecha de fin debe ser posterior a la fecha de inicio.',
+    path: ['ends_at'],
+  })
 
 const quotationSchema = z.object({
-  client_id: z.string().min(1, 'Selecciona un cliente'),
-  valid_until: z.string().optional(),
-  discount_percent: z.coerce.number().min(0).max(100).optional(),
+  client_id: z.string().min(1, 'Selecciona un cliente.'),
+  valid_until: z
+    .string()
+    .optional()
+    .refine((v) => !v || v > new Date().toISOString().slice(0, 10), {
+      message: 'Selecciona una fecha posterior a hoy.',
+    }),
+  discount_percent: z.coerce
+    .number()
+    .min(0, 'Ingresa un descuento válido.')
+    .max(100, 'Ingresa un descuento válido.')
+    .optional(),
   notes: z.string().optional(),
-  items: z.array(itemSchema).min(1, 'Agrega al menos un activo'),
+  items: z.array(itemSchema).min(1, 'Selecciona al menos un activo.'),
 })
 
 type QuotationFormData = z.infer<typeof quotationSchema>
@@ -129,11 +144,7 @@ export function QuotationCreatePage() {
         }
       />
 
-      {serverError && (
-        <div className="mb-6 rounded-[12px] border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-[13px] text-[#DC2626]">
-          {serverError}
-        </div>
-      )}
+      <FormErrorSummary show={Object.keys(errors).length > 0 || !!serverError} />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         {/* Left column */}

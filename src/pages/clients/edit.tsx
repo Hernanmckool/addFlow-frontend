@@ -15,6 +15,7 @@ import { AppSelect } from '@/design-system/components/AppSelect'
 import { AppButton } from '@/design-system/components/AppButton'
 import { AppBadge } from '@/design-system/components/AppBadge'
 import { LoadingState } from '@/design-system/components/LoadingState'
+import { FormErrorSummary } from '@/design-system/components/FormErrorSummary'
 
 type BadgeVariant = 'success' | 'warning' | 'danger' | 'info' | 'neutral' | 'purple'
 
@@ -41,15 +42,15 @@ interface Client {
 }
 
 const clientEditSchema = z.object({
-  name: z.string().min(2, 'Mínimo 2 caracteres'),
+  name: z.string().min(2, 'Ingresa un nombre.'),
   legal_name: z.string().optional(),
   tax_id: z.string().optional(),
-  type: z.string().min(1, 'Tipo es requerido'),
-  status: z.string().min(1, 'Estado es requerido'),
+  type: z.string().min(1, 'Selecciona un tipo.'),
+  status: z.string().min(1, 'Selecciona un estado.'),
   industry: z.string().optional(),
   payment_terms: z.string().optional(),
-  contact_name: z.string().min(2, 'Mínimo 2 caracteres'),
-  contact_email: z.string().email('Email inválido').or(z.literal('')),
+  contact_name: z.string().min(2, 'Ingresa el nombre del contacto.'),
+  contact_email: z.string().email('Ingresa un correo válido.').or(z.literal('')),
   contact_phone: z.string().optional(),
   contact_position: z.string().optional(),
 })
@@ -217,11 +218,7 @@ export function ClientEditPage() {
         }
       />
 
-      {serverError && (
-        <div className="mb-6 rounded-[12px] border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-[13px] text-[#DC2626]">
-          {serverError}
-        </div>
-      )}
+      <FormErrorSummary show={Object.keys(errors).length > 0 || !!serverError} />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {/* Left column: form cards */}

@@ -14,13 +14,14 @@ import { AppSelect } from '@/design-system/components/AppSelect'
 import { AppTextarea } from '@/design-system/components/AppTextarea'
 import { AppButton } from '@/design-system/components/AppButton'
 import { AppBadge } from '@/design-system/components/AppBadge'
+import { FormErrorSummary } from '@/design-system/components/FormErrorSummary'
 import { AssetTypeIllustration } from '@/components/assets/AssetTypeIllustration'
 import { type Asset, formatDimensions, formatRate } from '@/components/assets/assetMeta'
 
 const assetSchema = z.object({
-  name: z.string().min(3, 'Mínimo 3 caracteres'),
+  name: z.string().min(3, 'Ingresa un nombre (mínimo 3 caracteres).'),
   code: z.string().optional(),
-  asset_type_id: z.string().uuid('Seleccione un tipo'),
+  asset_type_id: z.string().uuid('Selecciona un tipo.'),
   zone_id: z.string().uuid().optional().or(z.literal('')),
   address: z.string().optional(),
   width: z.coerce.number().min(0).optional(),
@@ -105,11 +106,7 @@ export function AssetCreatePage() {
         }
       />
 
-      {mutation.isError && (
-        <div className="mb-6 rounded-[12px] border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-[13px] text-[#DC2626]">
-          No se pudo crear el activo. Revisa los datos e inténtalo de nuevo.
-        </div>
-      )}
+      <FormErrorSummary show={Object.keys(errors).length > 0 || mutation.isError} />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {/* Left column: form cards */}

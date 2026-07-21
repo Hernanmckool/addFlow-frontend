@@ -4,14 +4,14 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useQuery, useMutation } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { AxiosError } from 'axios'
 import { createWorkOrder } from '@/lib/work-orders'
 import { fetchCampaigns, fetchCampaign } from '@/lib/campaigns'
+import { FormErrorSummary } from '@/design-system/components/FormErrorSummary'
 
 const workOrderSchema = z.object({
-  campaign_id: z.string().min(1, 'Selecciona una campaña'),
-  type: z.string().min(1, 'Selecciona el tipo'),
-  scheduled_date: z.string().min(1, 'Fecha programada requerida'),
+  campaign_id: z.string().min(1, 'Selecciona una campaña.'),
+  type: z.string().min(1, 'Selecciona el tipo.'),
+  scheduled_date: z.string().min(1, 'Selecciona la fecha programada.'),
   assigned_to: z.string().optional(),
   description: z.string().optional(),
   notes: z.string().optional(),
@@ -21,7 +21,7 @@ type WorkOrderFormData = z.infer<typeof workOrderSchema>
 
 export function WorkOrderCreatePage() {
   const navigate = useNavigate()
-  const [serverError, setServerError] = useState<string | null>(null)
+  const [selectionError, setSelectionError] = useState(false)
   const [selectedAssets, setSelectedAssets] = useState<string[]>([])
 
   const { data: campaignsData } = useQuery({
@@ -33,14 +33,6 @@ export function WorkOrderCreatePage() {
     mutationFn: createWorkOrder,
     onSuccess: (data) => {
       navigate({ to: '/ordenes/$workOrderId', params: { workOrderId: data.id } })
-    },
-    onError: (error) => {
-      if (error instanceof AxiosError && error.response) {
-        const data = error.response.data as Record<string, unknown>
-        setServerError(String(data.message ?? 'Error al crear OT.'))
-      } else {
-        setServerError('Error al crear OT.')
-      }
     },
   })
 
@@ -74,10 +66,10 @@ export function WorkOrderCreatePage() {
 
   const onSubmit = (data: WorkOrderFormData) => {
     if (selectedAssets.length === 0) {
-      setServerError('Selecciona al menos un activo de la campaña.')
+      setSelectionError(true)
       return
     }
-    setServerError(null)
+    setSelectionError(false)
     mutation.mutate({
       campaign_id: data.campaign_id,
       type: data.type,
@@ -94,6 +86,9 @@ export function WorkOrderCreatePage() {
       <h2 className="text-2xl font-bold text-gray-900 mb-6">Nueva Orden de Trabajo</h2>
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+        <FormErrorSummary
+          show={Object.keys(errors).length > 0 || selectionError || mutation.isError}
+        />
         <div className="bg-white rounded-lg border p-6">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
@@ -141,6 +136,9 @@ export function WorkOrderCreatePage() {
         {watchedCampaignId && (
           <div className="bg-white rounded-lg border p-6">
             <h3 className="text-lg font-semibold text-gray-900 mb-4">Activos de la Campaña</h3>
+            {selectionError && selectedAssets.length === 0 && (
+              <p className="mb-3 text-[13px] text-[#DC2626]">Selecciona al menos un activo de la campaña.</p>
+            )}
             {!campaignDetail ? (
               <p className="text-sm text-gray-500">Cargando activos...</p>
             ) : campaignDetail.campaign_assets.length === 0 ? (
@@ -171,12 +169,6 @@ export function WorkOrderCreatePage() {
                 ))}
               </div>
             )}
-          </div>
-        )}
-
-        {serverError && (
-          <div className="bg-red-50 border border-red-200 rounded-md p-4">
-            <p className="text-sm text-red-700">{serverError}</p>
           </div>
         )}
 

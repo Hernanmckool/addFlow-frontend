@@ -4,15 +4,15 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useQuery, useMutation } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { AxiosError } from 'axios'
 import { createCampaign } from '@/lib/campaigns'
 import { fetchClients, fetchReservations, type Reservation } from '@/lib/reservations'
+import { FormErrorSummary } from '@/design-system/components/FormErrorSummary'
 
 const campaignSchema = z.object({
-  name: z.string().min(1, 'Nombre es requerido'),
-  client_id: z.string().min(1, 'Selecciona un cliente'),
-  starts_at: z.string().min(1, 'Fecha inicio requerida'),
-  ends_at: z.string().min(1, 'Fecha fin requerida'),
+  name: z.string().min(1, 'Ingresa un nombre.'),
+  client_id: z.string().min(1, 'Selecciona un cliente.'),
+  starts_at: z.string().min(1, 'Selecciona la fecha de inicio.'),
+  ends_at: z.string().min(1, 'Selecciona la fecha de fin.'),
   notes: z.string().optional(),
 })
 
@@ -20,7 +20,7 @@ type CampaignFormData = z.infer<typeof campaignSchema>
 
 export function CampaignCreatePage() {
   const navigate = useNavigate()
-  const [serverError, setServerError] = useState<string | null>(null)
+  const [selectionError, setSelectionError] = useState(false)
   const [selectedReservations, setSelectedReservations] = useState<string[]>([])
 
   const { data: clients, isLoading: loadingClients } = useQuery({
@@ -37,14 +37,6 @@ export function CampaignCreatePage() {
     mutationFn: createCampaign,
     onSuccess: (data) => {
       navigate({ to: '/campanas/$campaignId', params: { campaignId: data.id } })
-    },
-    onError: (error) => {
-      if (error instanceof AxiosError && error.response) {
-        const data = error.response.data as Record<string, unknown>
-        setServerError(String(data.message ?? 'Error al crear campaña.'))
-      } else {
-        setServerError('Error al crear campaña.')
-      }
     },
   })
 
@@ -72,10 +64,10 @@ export function CampaignCreatePage() {
 
   const onSubmit = (data: CampaignFormData) => {
     if (selectedReservations.length === 0) {
-      setServerError('Selecciona al menos una reserva confirmada.')
+      setSelectionError(true)
       return
     }
-    setServerError(null)
+    setSelectionError(false)
     mutation.mutate({
       name: data.name,
       client_id: data.client_id,
@@ -91,6 +83,9 @@ export function CampaignCreatePage() {
       <h2 className="text-2xl font-bold text-gray-900 mb-6">Nueva Campaña</h2>
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+        <FormErrorSummary
+          show={Object.keys(errors).length > 0 || selectionError || mutation.isError}
+        />
         <div className="bg-white rounded-lg border p-6">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
@@ -152,6 +147,9 @@ export function CampaignCreatePage() {
           <h3 className="text-lg font-semibold text-gray-900 mb-4">
             Reservas Confirmadas {watchedClient ? '' : '(selecciona un cliente primero)'}
           </h3>
+          {selectionError && selectedReservations.length === 0 && (
+            <p className="mb-3 text-[13px] text-[#DC2626]">Selecciona al menos una reserva confirmada.</p>
+          )}
 
           {loadingReservations ? (
             <p className="text-sm text-gray-500">Cargando reservas...</p>
@@ -189,12 +187,6 @@ export function CampaignCreatePage() {
             </div>
           )}
         </div>
-
-        {serverError && (
-          <div className="bg-red-50 border border-red-200 rounded-md p-4">
-            <p className="text-sm text-red-700">{serverError}</p>
-          </div>
-        )}
 
         <div className="flex gap-3">
           <button

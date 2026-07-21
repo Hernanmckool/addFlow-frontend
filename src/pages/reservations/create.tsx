@@ -4,20 +4,20 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { AxiosError } from 'axios'
 import { createReservation, fetchClients, type Reservation } from '@/lib/reservations'
 import { fetchAssetOptions, checkAvailability, type AvailabilityResult } from '@/lib/availability'
+import { FormErrorSummary } from '@/design-system/components/FormErrorSummary'
 
 const reservationSchema = z
   .object({
-    asset_id: z.string().min(1, 'Selecciona un activo'),
-    client_id: z.string().min(1, 'Selecciona un cliente'),
-    starts_at: z.string().min(1, 'Fecha inicio es requerida'),
-    ends_at: z.string().min(1, 'Fecha fin es requerida'),
+    asset_id: z.string().min(1, 'Selecciona un activo.'),
+    client_id: z.string().min(1, 'Selecciona un cliente.'),
+    starts_at: z.string().min(1, 'Selecciona la fecha de inicio.'),
+    ends_at: z.string().min(1, 'Selecciona la fecha de fin.'),
     notes: z.string().max(1000).optional(),
   })
-  .refine((data) => data.ends_at >= data.starts_at, {
-    message: 'La fecha fin debe ser igual o posterior a la fecha inicio',
+  .refine((data) => !data.starts_at || !data.ends_at || data.ends_at >= data.starts_at, {
+    message: 'La fecha de fin debe ser posterior a la fecha de inicio.',
     path: ['ends_at'],
   })
 
@@ -144,6 +144,10 @@ export function ReservationCreatePage() {
         {/* Form */}
         <div className="lg:col-span-2 bg-white rounded-lg border p-6">
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+            <FormErrorSummary
+              show={Object.keys(errors).length > 0 || createMutation.isError}
+              className="mb-0"
+            />
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label htmlFor="client_id" className="block text-sm font-medium text-gray-700 mb-1">
@@ -262,21 +266,6 @@ export function ReservationCreatePage() {
               </button>
             </div>
           </form>
-
-          {createMutation.isError && (
-            <div className="mt-4 bg-red-50 border border-red-200 rounded-md p-4">
-              <p className="text-sm text-red-700">
-                {(() => {
-                  const error = createMutation.error
-                  if (error instanceof AxiosError && error.response) {
-                    const data = error.response.data as Record<string, unknown>
-                    if (data.message) return String(data.message)
-                  }
-                  return 'Error al crear la reserva.'
-                })()}
-              </p>
-            </div>
-          )}
         </div>
 
         {/* Availability sidebar */}

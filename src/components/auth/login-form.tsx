@@ -26,10 +26,9 @@ export function LoginForm() {
       setTimeout(() => navigate({ to: '/' }), 100)
     } catch (err: unknown) {
       if (err && typeof err === 'object' && 'response' in err) {
-        const response = (err as { response?: { data?: { message?: string } } }).response
-        setError(response?.data?.message || 'Credenciales incorrectas')
+        setError('Correo o contraseña incorrectos. Inténtalo de nuevo.')
       } else {
-        setError('Error de conexión con el servidor')
+        setError('No pudimos conectar con el servidor. Inténtalo de nuevo.')
       }
     } finally {
       setLoading(false)

@@ -15,6 +15,7 @@ import { AppTextarea } from '@/design-system/components/AppTextarea'
 import { AppButton } from '@/design-system/components/AppButton'
 import { AppBadge } from '@/design-system/components/AppBadge'
 import { LoadingState } from '@/design-system/components/LoadingState'
+import { FormErrorSummary } from '@/design-system/components/FormErrorSummary'
 import { AssetTypeIllustration } from '@/components/assets/AssetTypeIllustration'
 import {
   type Asset,
@@ -26,9 +27,9 @@ import {
 } from '@/components/assets/assetMeta'
 
 const assetSchema = z.object({
-  name: z.string().min(3),
+  name: z.string().min(3, 'Ingresa un nombre (mínimo 3 caracteres).'),
   code: z.string().optional(),
-  asset_type_id: z.string().uuid(),
+  asset_type_id: z.string().uuid('Selecciona un tipo.'),
   zone_id: z.string().optional(),
   address: z.string().optional(),
   width: z.coerce.number().min(0).optional(),
@@ -144,11 +145,7 @@ export function AssetEditPage() {
         }
       />
 
-      {mutation.isError && (
-        <div className="mb-6 rounded-[12px] border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-[13px] text-[#DC2626]">
-          No se pudo actualizar el activo. Revisa los datos e inténtalo de nuevo.
-        </div>
-      )}
+      <FormErrorSummary show={Object.keys(errors).length > 0 || mutation.isError} />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {/* Left column: form cards */}
