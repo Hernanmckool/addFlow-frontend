@@ -4,8 +4,18 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
+import { ArrowRight, CalendarRange, CheckCircle2, ShieldCheck, XCircle } from 'lucide-react'
 import { createReservation, fetchClients, type Reservation } from '@/lib/reservations'
 import { fetchAssetOptions, checkAvailability, type AvailabilityResult } from '@/lib/availability'
+import { PageHeader } from '@/design-system/components/PageHeader'
+import { AppCard } from '@/design-system/components/AppCard'
+import { SectionCard } from '@/design-system/components/SectionCard'
+import { AppInput } from '@/design-system/components/AppInput'
+import { AppSelect } from '@/design-system/components/AppSelect'
+import { AppTextarea } from '@/design-system/components/AppTextarea'
+import { AppButton } from '@/design-system/components/AppButton'
+import { AppBadge } from '@/design-system/components/AppBadge'
+import { LoadingState } from '@/design-system/components/LoadingState'
 import { FormErrorSummary } from '@/design-system/components/FormErrorSummary'
 
 const reservationSchema = z
@@ -22,6 +32,20 @@ const reservationSchema = z
   })
 
 type ReservationFormData = z.infer<typeof reservationSchema>
+
+function formatDate(value?: string | null): string {
+  if (!value) return '—'
+  const d = new Date(value)
+  if (Number.isNaN(d.getTime())) return String(value)
+  return d.toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' })
+}
+
+function formatMoney(amount: string | number | null, currency: string | null): string {
+  if (amount === null || amount === undefined) return '—'
+  const n = Number(amount)
+  if (Number.isNaN(n)) return '—'
+  return `${currency ?? 'USD'} ${n.toLocaleString('en-US', { maximumFractionDigits: 0 })}`
+}
 
 export function ReservationCreatePage() {
   const navigate = useNavigate()
@@ -84,236 +108,202 @@ export function ReservationCreatePage() {
     })
   }
 
+  // Success screen
   if (created) {
     return (
       <div>
-        <h2 className="text-2xl font-bold text-gray-900 mb-6">Reserva Creada</h2>
-        <div className="bg-green-50 border border-green-200 rounded-lg p-6 max-w-lg">
-          <div className="flex items-center gap-2 mb-4">
-            <span className="w-3 h-3 rounded-full bg-green-500" />
-            <span className="text-lg font-semibold text-green-800">Confirmada</span>
-          </div>
-          <dl className="text-sm space-y-2">
-            <div className="flex justify-between">
-              <dt className="text-gray-600">Activo:</dt>
-              <dd className="font-medium">{created.asset.name}</dd>
+        <PageHeader
+          title="Reserva creada"
+          description="La reserva quedó confirmada."
+          actions={
+            <>
+              <AppButton
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  setCreated(null)
+                  setAvailability(null)
+                }}
+              >
+                Nueva reserva
+              </AppButton>
+              <AppButton type="button" variant="primary" onClick={() => navigate({ to: '/reservas' })}>
+                Ver reservas
+              </AppButton>
+            </>
+          }
+        />
+        <div className="max-w-xl">
+          <SectionCard title="Detalle de la reserva">
+            <div className="mb-4">
+              <AppBadge label="Confirmada" variant="success" />
             </div>
-            <div className="flex justify-between">
-              <dt className="text-gray-600">Cliente:</dt>
-              <dd className="font-medium">{created.client.name}</dd>
+            <div>
+              <InfoRow label="Activo">{created.asset.name}</InfoRow>
+              <InfoRow label="Cliente">{created.client.name}</InfoRow>
+              <InfoRow label="Desde">{formatDate(created.starts_at)}</InfoRow>
+              <InfoRow label="Hasta">{formatDate(created.ends_at)}</InfoRow>
+              <InfoRow label="Monto">{formatMoney(created.total_amount, created.currency)}</InfoRow>
             </div>
-            <div className="flex justify-between">
-              <dt className="text-gray-600">Desde:</dt>
-              <dd className="font-medium">{created.starts_at}</dd>
-            </div>
-            <div className="flex justify-between">
-              <dt className="text-gray-600">Hasta:</dt>
-              <dd className="font-medium">{created.ends_at}</dd>
-            </div>
-            {created.total_amount && (
-              <div className="flex justify-between">
-                <dt className="text-gray-600">Monto total:</dt>
-                <dd className="font-medium">{created.currency} {Number(created.total_amount).toLocaleString()}</dd>
-              </div>
-            )}
-          </dl>
-          <div className="mt-6 flex gap-3">
-            <button
-              onClick={() => { setCreated(null); setAvailability(null) }}
-              className="bg-blue-600 text-white px-4 py-2 rounded-md text-sm hover:bg-blue-700"
-            >
-              Nueva Reserva
-            </button>
-            <button
-              onClick={() => navigate({ to: '/reservas' })}
-              className="border border-gray-300 text-gray-700 px-4 py-2 rounded-md text-sm hover:bg-gray-50"
-            >
-              Ver Reservas
-            </button>
-          </div>
+          </SectionCard>
         </div>
       </div>
     )
   }
 
+  if (loadingAssets || loadingClients) return <LoadingState />
+
+  const clientOptions = (clients ?? []).map((c) => ({ value: c.id, label: c.name }))
+  const assetOptions = (assets ?? [])
+    .filter((a) => a.status === 'active')
+    .map((a) => ({ value: a.id, label: a.code ? `[${a.code}] ${a.name}` : a.name }))
+
+  const canCheck = Boolean(watchedAsset && watchedStart && watchedEnd) && !checkMutation.isPending
+
   return (
-    <div>
-      <h2 className="text-2xl font-bold text-gray-900 mb-6">Nueva Reserva</h2>
+    <form onSubmit={handleSubmit(onSubmit)}>
+      <PageHeader
+        title="Nueva reserva"
+        description="Reserva un activo publicitario para un cliente en un período determinado."
+        actions={
+          <>
+            <AppButton type="button" variant="ghost" onClick={() => navigate({ to: '/reservas' })}>
+              Cancelar
+            </AppButton>
+            <AppButton type="submit" variant="primary" loading={createMutation.isPending}>
+              Confirmar reserva
+            </AppButton>
+          </>
+        }
+      />
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Form */}
-        <div className="lg:col-span-2 bg-white rounded-lg border p-6">
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-            <FormErrorSummary
-              show={Object.keys(errors).length > 0 || createMutation.isError}
-              className="mb-0"
-            />
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label htmlFor="client_id" className="block text-sm font-medium text-gray-700 mb-1">
-                  Cliente
-                </label>
-                {loadingClients ? (
-                  <p className="text-sm text-gray-500">Cargando clientes...</p>
-                ) : (
-                  <select
-                    id="client_id"
-                    {...register('client_id')}
-                    className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  >
-                    <option value="">Seleccionar cliente...</option>
-                    {clients?.map((client) => (
-                      <option key={client.id} value={client.id}>
-                        {client.name}
-                      </option>
-                    ))}
-                  </select>
-                )}
-                {errors.client_id && (
-                  <p className="text-xs text-red-600 mt-1">{errors.client_id.message}</p>
-                )}
-              </div>
+      <FormErrorSummary show={Object.keys(errors).length > 0 || createMutation.isError} />
 
-              <div>
-                <label htmlFor="asset_id" className="block text-sm font-medium text-gray-700 mb-1">
-                  Activo
-                </label>
-                {loadingAssets ? (
-                  <p className="text-sm text-gray-500">Cargando activos...</p>
-                ) : (
-                  <select
-                    id="asset_id"
-                    {...register('asset_id')}
-                    className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  >
-                    <option value="">Seleccionar activo...</option>
-                    {assets
-                      ?.filter((a) => a.status === 'active')
-                      .map((asset) => (
-                        <option key={asset.id} value={asset.id}>
-                          {asset.code ? `[${asset.code}] ` : ''}{asset.name}
-                        </option>
-                      ))}
-                  </select>
-                )}
-                {errors.asset_id && (
-                  <p className="text-xs text-red-600 mt-1">{errors.asset_id.message}</p>
-                )}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label htmlFor="starts_at" className="block text-sm font-medium text-gray-700 mb-1">
-                  Fecha Inicio
-                </label>
-                <input
-                  id="starts_at"
-                  type="date"
-                  {...register('starts_at')}
-                  className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        {/* Left column: form */}
+        <div className="flex flex-col gap-6 lg:col-span-2">
+          <SectionCard title="Información de la reserva">
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <AppSelect
+                  label="Cliente"
+                  placeholder="Seleccionar cliente"
+                  options={clientOptions}
+                  error={errors.client_id?.message}
+                  {...register('client_id')}
                 />
-                {errors.starts_at && (
-                  <p className="text-xs text-red-600 mt-1">{errors.starts_at.message}</p>
-                )}
+                <AppSelect
+                  label="Activo"
+                  placeholder="Seleccionar activo"
+                  options={assetOptions}
+                  error={errors.asset_id?.message}
+                  {...register('asset_id')}
+                />
               </div>
-
-              <div>
-                <label htmlFor="ends_at" className="block text-sm font-medium text-gray-700 mb-1">
-                  Fecha Fin
-                </label>
-                <input
-                  id="ends_at"
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <AppInput
+                  label="Desde"
+                  type="date"
+                  error={errors.starts_at?.message}
+                  {...register('starts_at')}
+                />
+                <AppInput
+                  label="Hasta"
                   type="date"
                   min={watchedStart || undefined}
+                  error={errors.ends_at?.message}
                   {...register('ends_at')}
-                  className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
-                {errors.ends_at && (
-                  <p className="text-xs text-red-600 mt-1">{errors.ends_at.message}</p>
-                )}
               </div>
-            </div>
-
-            <div>
-              <label htmlFor="notes" className="block text-sm font-medium text-gray-700 mb-1">
-                Notas (opcional)
-              </label>
-              <textarea
-                id="notes"
-                rows={3}
-                {...register('notes')}
-                className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              <AppTextarea
+                label="Notas"
+                rows={4}
                 placeholder="Campaña, referencia, observaciones..."
+                error={errors.notes?.message}
+                {...register('notes')}
               />
             </div>
-
-            <div className="flex gap-3 pt-2">
-              <button
-                type="button"
-                onClick={handleCheckAvailability}
-                disabled={!watchedAsset || !watchedStart || !watchedEnd || checkMutation.isPending}
-                className="border border-blue-600 text-blue-600 px-4 py-2 rounded-md text-sm font-medium hover:bg-blue-50 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {checkMutation.isPending ? 'Verificando...' : 'Verificar Disponibilidad'}
-              </button>
-
-              <button
-                type="submit"
-                disabled={createMutation.isPending}
-                className="bg-blue-600 text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {createMutation.isPending ? 'Creando...' : 'Confirmar Reserva'}
-              </button>
-            </div>
-          </form>
+          </SectionCard>
         </div>
 
-        {/* Availability sidebar */}
-        <div className="bg-white rounded-lg border p-6">
-          <h3 className="text-sm font-semibold text-gray-700 mb-3">Disponibilidad</h3>
+        {/* Right column: availability (sticky) */}
+        <div className="flex flex-col gap-6">
+          <div className="lg:sticky lg:top-6">
+            <SectionCard title="Disponibilidad">
+              <div className="space-y-4">
+                <p className="text-[13px] text-[#64748B]">
+                  Verifica que el activo esté libre en el período seleccionado antes de confirmar.
+                </p>
+                <AppButton
+                  type="button"
+                  variant="secondary"
+                  onClick={handleCheckAvailability}
+                  disabled={!canCheck}
+                  loading={checkMutation.isPending}
+                  className="w-full"
+                >
+                  <ShieldCheck className="h-4 w-4" />
+                  Verificar disponibilidad
+                </AppButton>
 
-          {checkMutation.isPending && (
-            <p className="text-sm text-gray-500">Verificando...</p>
-          )}
+                {availability && !checkMutation.isPending && (
+                  <AppCard variant="default" className="p-4">
+                    <div className="flex items-center gap-2">
+                      {availability.available ? (
+                        <>
+                          <CheckCircle2 className="h-5 w-5 text-[#16A34A]" />
+                          <AppBadge label="Disponible" variant="success" />
+                        </>
+                      ) : (
+                        <>
+                          <XCircle className="h-5 w-5 text-[#DC2626]" />
+                          <AppBadge label="No disponible" variant="danger" />
+                        </>
+                      )}
+                    </div>
 
-          {availability && !checkMutation.isPending && (
-            <div className="space-y-3">
-              <div
-                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-sm font-medium ${
-                  availability.available
-                    ? 'bg-green-100 text-green-800'
-                    : 'bg-red-100 text-red-800'
-                }`}
-              >
-                <span className={`w-2 h-2 rounded-full ${availability.available ? 'bg-green-500' : 'bg-red-500'}`} />
-                {availability.available ? 'Disponible' : 'No Disponible'}
-              </div>
+                    {availability.reason && (
+                      <p className="mt-3 text-[12px] text-[#64748B]">{availability.reason}</p>
+                    )}
 
-              {availability.conflicts.length > 0 && (
-                <div className="text-xs space-y-1">
-                  <p className="font-medium text-gray-600">Conflictos:</p>
-                  {availability.conflicts.map((c) => (
-                    <p key={c.id} className="text-gray-500">
-                      {c.starts_at} → {c.ends_at} ({c.type})
+                    {availability.conflicts.length > 0 && (
+                      <div className="mt-3 space-y-1 border-t border-[#F3F4F6] pt-3">
+                        <p className="text-[12px] font-medium text-[#374151]">Conflictos:</p>
+                        {availability.conflicts.map((c) => (
+                          <div key={c.id} className="flex items-center gap-2 text-[12px] text-[#64748B]">
+                            <CalendarRange className="h-3.5 w-3.5 shrink-0 text-[#94A3B8]" />
+                            <span>
+                              {formatDate(c.starts_at)} → {formatDate(c.ends_at)} ({c.type})
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </AppCard>
+                )}
+
+                {!availability && !checkMutation.isPending && (
+                  <div className="flex items-start gap-2 rounded-[12px] bg-[#F8FAFC] px-4 py-3">
+                    <ArrowRight className="mt-0.5 h-4 w-4 shrink-0 text-[#94A3B8]" />
+                    <p className="text-[12px] text-[#64748B]">
+                      Selecciona activo y fechas, luego verifica la disponibilidad.
                     </p>
-                  ))}
-                </div>
-              )}
-
-              {availability.reason && (
-                <p className="text-xs text-gray-500">{availability.reason}</p>
-              )}
-            </div>
-          )}
-
-          {!availability && !checkMutation.isPending && (
-            <p className="text-xs text-gray-400">
-              Selecciona activo y fechas, luego haz clic en "Verificar Disponibilidad".
-            </p>
-          )}
+                  </div>
+                )}
+              </div>
+            </SectionCard>
+          </div>
         </div>
       </div>
+    </form>
+  )
+}
+
+function InfoRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-4 border-b border-[#F3F4F6] py-2.5 last:border-0">
+      <span className="text-[13px] text-[#64748B]">{label}</span>
+      <span className="text-right text-[13px] font-medium text-[#0F172A]">{children}</span>
     </div>
   )
 }
