@@ -20,6 +20,7 @@ import { AppBadge } from '@/design-system/components/AppBadge'
 import { EmptyState } from '@/design-system/components/EmptyState'
 import { LoadingState } from '@/design-system/components/LoadingState'
 import { FormErrorSummary } from '@/design-system/components/FormErrorSummary'
+import { todayYmd, tomorrowYmd } from '@/lib/dates'
 
 const itemSchema = z
   .object({
@@ -38,7 +39,7 @@ const quotationSchema = z.object({
   valid_until: z
     .string()
     .optional()
-    .refine((v) => !v || v > new Date().toISOString().slice(0, 10), {
+    .refine((v) => !v || v > todayYmd(), {
       message: 'Selecciona una fecha posterior a hoy.',
     }),
   discount_percent: z.coerce
@@ -246,6 +247,7 @@ export function QuotationEditPage() {
                 <AppInput
                   label="Válida hasta"
                   type="date"
+                  min={tomorrowYmd()}
                   error={errors.valid_until?.message}
                   {...register('valid_until')}
                 />
@@ -325,6 +327,7 @@ export function QuotationEditPage() {
                         <AppInput
                           label="Hasta"
                           type="date"
+                          min={watched.items?.[index]?.starts_at || undefined}
                           error={errors.items?.[index]?.ends_at?.message}
                           {...register(`items.${index}.ends_at`)}
                         />

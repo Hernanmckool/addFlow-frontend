@@ -50,6 +50,7 @@ export function CampaignCreatePage() {
   })
 
   const watchedClient = watch('client_id')
+  const watchedStart = watch('starts_at')
 
   // Filter reservations by selected client and status confirmed
   const clientReservations: Reservation[] = (reservationsData?.data ?? []).filter(
@@ -128,7 +129,7 @@ export function CampaignCreatePage() {
 
             <div>
               <label htmlFor="ends_at" className="block text-sm font-medium text-gray-700 mb-1">Fecha Fin</label>
-              <input id="ends_at" type="date" {...register('ends_at')}
+              <input id="ends_at" type="date" min={watchedStart || undefined} {...register('ends_at')}
                 className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
               {errors.ends_at && <p className="text-xs text-red-600 mt-1">{errors.ends_at.message}</p>}
             </div>
