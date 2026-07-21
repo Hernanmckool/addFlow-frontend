@@ -4,8 +4,17 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useQuery, useMutation } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
+import { CalendarRange, Check } from 'lucide-react'
 import { createWorkOrder } from '@/lib/work-orders'
 import { fetchCampaigns, fetchCampaign } from '@/lib/campaigns'
+import { PageHeader } from '@/design-system/components/PageHeader'
+import { SectionCard } from '@/design-system/components/SectionCard'
+import { AppInput } from '@/design-system/components/AppInput'
+import { AppSelect } from '@/design-system/components/AppSelect'
+import { AppTextarea } from '@/design-system/components/AppTextarea'
+import { AppButton } from '@/design-system/components/AppButton'
+import { AppBadge } from '@/design-system/components/AppBadge'
+import { EmptyState } from '@/design-system/components/EmptyState'
 import { FormErrorSummary } from '@/design-system/components/FormErrorSummary'
 
 const workOrderSchema = z.object({
@@ -18,6 +27,25 @@ const workOrderSchema = z.object({
 })
 
 type WorkOrderFormData = z.infer<typeof workOrderSchema>
+
+const TYPE_OPTIONS = [
+  { value: 'instalacion', label: 'Instalación' },
+  { value: 'retiro', label: 'Retiro' },
+  { value: 'inspeccion', label: 'Inspección' },
+]
+
+const TYPE_LABELS: Record<string, string> = {
+  instalacion: 'Instalación',
+  retiro: 'Retiro',
+  inspeccion: 'Inspección',
+}
+
+function formatDate(value?: string | null): string {
+  if (!value) return '—'
+  const d = new Date(value)
+  if (Number.isNaN(d.getTime())) return '—'
+  return d.toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' })
+}
 
 export function WorkOrderCreatePage() {
   const navigate = useNavigate()
@@ -46,8 +74,9 @@ export function WorkOrderCreatePage() {
   })
 
   const watchedCampaignId = watch('campaign_id')
+  const watchedType = watch('type')
+  const watchedDate = watch('scheduled_date')
 
-  // Load campaign detail when selected
   const { data: campaignDetail } = useQuery({
     queryKey: ['campaign', watchedCampaignId],
     queryFn: () => fetchCampaign(watchedCampaignId),
@@ -57,11 +86,16 @@ export function WorkOrderCreatePage() {
   const activeCampaigns = (campaignsData?.data ?? []).filter(
     (c) => c.status === 'planning' || c.status === 'active'
   )
+  const campaignOptions = activeCampaigns.map((c) => ({
+    value: c.id,
+    label: `${c.name} (${c.client.name})`,
+  }))
+  const selectedCampaign = campaignOptions.find((c) => c.value === watchedCampaignId)
+
+  const campaignField = register('campaign_id')
 
   const toggleAsset = (id: string) => {
-    setSelectedAssets((prev) =>
-      prev.includes(id) ? prev.filter((a) => a !== id) : [...prev, id]
-    )
+    setSelectedAssets((prev) => (prev.includes(id) ? prev.filter((a) => a !== id) : [...prev, id]))
   }
 
   const onSubmit = (data: WorkOrderFormData) => {
@@ -81,108 +115,162 @@ export function WorkOrderCreatePage() {
     })
   }
 
+  const campaignAssets = campaignDetail?.campaign_assets ?? []
+
   return (
-    <div>
-      <h2 className="text-2xl font-bold text-gray-900 mb-6">Nueva Orden de Trabajo</h2>
+    <form onSubmit={handleSubmit(onSubmit)}>
+      <PageHeader
+        title="Nueva orden de trabajo"
+        description="Coordina una instalación, retiro o inspección sobre los activos de una campaña."
+        actions={
+          <>
+            <AppButton type="button" variant="ghost" onClick={() => navigate({ to: '/ordenes' })}>
+              Cancelar
+            </AppButton>
+            <AppButton type="submit" variant="primary" loading={mutation.isPending}>
+              Crear orden
+            </AppButton>
+          </>
+        }
+      />
 
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-        <FormErrorSummary
-          show={Object.keys(errors).length > 0 || selectionError || mutation.isError}
-        />
-        <div className="bg-white rounded-lg border p-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label htmlFor="campaign_id" className="block text-sm font-medium text-gray-700 mb-1">Campaña</label>
-              <select id="campaign_id" {...register('campaign_id')}
-                onChange={(e) => { register('campaign_id').onChange(e); setSelectedAssets([]) }}
-                className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
-                <option value="">Seleccionar...</option>
-                {activeCampaigns.map((c) => (
-                  <option key={c.id} value={c.id}>{c.name} ({c.client.name})</option>
-                ))}
-              </select>
-              {errors.campaign_id && <p className="text-xs text-red-600 mt-1">{errors.campaign_id.message}</p>}
-            </div>
+      <FormErrorSummary show={Object.keys(errors).length > 0 || selectionError || mutation.isError} />
 
-            <div>
-              <label htmlFor="type" className="block text-sm font-medium text-gray-700 mb-1">Tipo</label>
-              <select id="type" {...register('type')}
-                className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
-                <option value="">Seleccionar...</option>
-                <option value="instalacion">Instalación</option>
-                <option value="retiro">Retiro</option>
-                <option value="inspeccion">Inspección</option>
-              </select>
-              {errors.type && <p className="text-xs text-red-600 mt-1">{errors.type.message}</p>}
-            </div>
-
-            <div>
-              <label htmlFor="scheduled_date" className="block text-sm font-medium text-gray-700 mb-1">Fecha Programada</label>
-              <input id="scheduled_date" type="date" {...register('scheduled_date')}
-                className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
-              {errors.scheduled_date && <p className="text-xs text-red-600 mt-1">{errors.scheduled_date.message}</p>}
-            </div>
-
-            <div>
-              <label htmlFor="description" className="block text-sm font-medium text-gray-700 mb-1">Descripción</label>
-              <input id="description" type="text" {...register('description')}
-                className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                placeholder="Instalar arte publicitario..." />
-            </div>
-          </div>
-        </div>
-
-        {/* Campaign assets selector */}
-        {watchedCampaignId && (
-          <div className="bg-white rounded-lg border p-6">
-            <h3 className="text-lg font-semibold text-gray-900 mb-4">Activos de la Campaña</h3>
-            {selectionError && selectedAssets.length === 0 && (
-              <p className="mb-3 text-[13px] text-[#DC2626]">Selecciona al menos un activo de la campaña.</p>
-            )}
-            {!campaignDetail ? (
-              <p className="text-sm text-gray-500">Cargando activos...</p>
-            ) : campaignDetail.campaign_assets.length === 0 ? (
-              <p className="text-sm text-gray-400">No hay activos en esta campaña.</p>
-            ) : (
-              <div className="space-y-2">
-                {campaignDetail.campaign_assets.map((ca) => (
-                  <label
-                    key={ca.id}
-                    className={`flex items-center gap-3 p-3 border rounded-md cursor-pointer transition-colors ${
-                      selectedAssets.includes(ca.id)
-                        ? 'border-blue-500 bg-blue-50'
-                        : 'border-gray-200 hover:bg-gray-50'
-                    }`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={selectedAssets.includes(ca.id)}
-                      onChange={() => toggleAsset(ca.id)}
-                      className="rounded"
-                    />
-                    <div className="flex-1">
-                      <span className="font-medium text-sm">{ca.asset.name}</span>
-                      {ca.asset.code && <span className="text-xs text-gray-500 ml-2 font-mono">{ca.asset.code}</span>}
-                    </div>
-                    <span className="text-xs text-gray-500">{ca.starts_at} → {ca.ends_at}</span>
-                  </label>
-                ))}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        {/* Left column */}
+        <div className="flex flex-col gap-6 lg:col-span-2">
+          <SectionCard title="Datos de la orden">
+            <div className="space-y-4">
+              <AppSelect
+                label="Campaña"
+                placeholder="Seleccionar campaña"
+                options={campaignOptions}
+                error={errors.campaign_id?.message}
+                {...campaignField}
+                onChange={(e) => {
+                  campaignField.onChange(e)
+                  setSelectedAssets([])
+                }}
+              />
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <AppSelect
+                  label="Tipo"
+                  placeholder="Seleccionar tipo"
+                  options={TYPE_OPTIONS}
+                  error={errors.type?.message}
+                  {...register('type')}
+                />
+                <AppInput
+                  label="Fecha programada"
+                  type="date"
+                  error={errors.scheduled_date?.message}
+                  {...register('scheduled_date')}
+                />
               </div>
-            )}
-          </div>
-        )}
+              <AppTextarea
+                label="Descripción"
+                rows={3}
+                placeholder="Instalar arte publicitario, retirar lona, revisar iluminación..."
+                error={errors.description?.message}
+                {...register('description')}
+              />
+              <AppTextarea
+                label="Notas"
+                rows={2}
+                placeholder="Observaciones para el equipo de campo..."
+                error={errors.notes?.message}
+                {...register('notes')}
+              />
+            </div>
+          </SectionCard>
 
-        <div className="flex gap-3">
-          <button type="submit" disabled={mutation.isPending}
-            className="bg-blue-600 text-white px-6 py-2 rounded-md text-sm font-medium hover:bg-blue-700 disabled:opacity-50">
-            {mutation.isPending ? 'Creando...' : 'Crear Orden de Trabajo'}
-          </button>
-          <button type="button" onClick={() => navigate({ to: '/ordenes' })}
-            className="border border-gray-300 text-gray-700 px-4 py-2 rounded-md text-sm hover:bg-gray-50">
-            Cancelar
-          </button>
+          <SectionCard title="Activos de la campaña">
+            <div className="space-y-3">
+              {selectionError && selectedAssets.length === 0 && (
+                <p className="text-[13px] text-[#DC2626]">Selecciona al menos un activo de la campaña.</p>
+              )}
+
+              {!watchedCampaignId ? (
+                <EmptyState
+                  title="Selecciona una campaña"
+                  description="Elige una campaña activa para ver y seleccionar sus activos."
+                />
+              ) : campaignAssets.length === 0 ? (
+                <EmptyState
+                  title="Sin activos en la campaña"
+                  description="Esta campaña no tiene activos asociados."
+                />
+              ) : (
+                <div className="space-y-2">
+                  {campaignAssets.map((ca) => {
+                    const selected = selectedAssets.includes(ca.id)
+                    return (
+                      <label
+                        key={ca.id}
+                        className={`flex cursor-pointer items-center gap-3 rounded-[12px] border px-4 py-3 transition-colors ${
+                          selected ? 'border-[#2563EB] bg-[#EFF6FF]' : 'border-[#E5E7EB] hover:bg-[#F9FAFB]'
+                        }`}
+                      >
+                        <span
+                          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[6px] border ${
+                            selected ? 'border-[#2563EB] bg-[#2563EB] text-white' : 'border-[#CBD5E1] bg-white'
+                          }`}
+                        >
+                          {selected && <Check className="h-3.5 w-3.5" />}
+                        </span>
+                        <input
+                          type="checkbox"
+                          checked={selected}
+                          onChange={() => toggleAsset(ca.id)}
+                          className="sr-only"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-[13px] font-medium text-[#0F172A]">
+                            {ca.asset.name}
+                            {ca.asset.code && (
+                              <span className="ml-2 font-mono text-[11px] text-[#94A3B8]">{ca.asset.code}</span>
+                            )}
+                          </p>
+                          <p className="mt-0.5 flex items-center gap-1 text-[12px] text-[#64748B]">
+                            <CalendarRange className="h-3.5 w-3.5 text-[#94A3B8]" />
+                            {formatDate(ca.starts_at)} → {formatDate(ca.ends_at)}
+                          </p>
+                        </div>
+                      </label>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          </SectionCard>
         </div>
-      </form>
+
+        {/* Right column: summary (sticky) */}
+        <div className="flex flex-col gap-6">
+          <div className="lg:sticky lg:top-6">
+            <SectionCard title="Resumen">
+              <div>
+                <SummaryRow label="Campaña">{selectedCampaign?.label ?? 'Sin seleccionar'}</SummaryRow>
+                <SummaryRow label="Tipo">{watchedType ? TYPE_LABELS[watchedType] ?? watchedType : '—'}</SummaryRow>
+                <SummaryRow label="Programada">{formatDate(watchedDate)}</SummaryRow>
+                <SummaryRow label="Activos">{selectedAssets.length}</SummaryRow>
+                <SummaryRow label="Estado">
+                  <AppBadge label="Pendiente" variant="warning" />
+                </SummaryRow>
+              </div>
+            </SectionCard>
+          </div>
+        </div>
+      </div>
+    </form>
+  )
+}
+
+function SummaryRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-4 border-b border-[#F3F4F6] py-2.5 last:border-0">
+      <span className="text-[13px] text-[#64748B]">{label}</span>
+      <span className="text-right text-[13px] font-medium text-[#0F172A]">{children}</span>
     </div>
   )
 }
