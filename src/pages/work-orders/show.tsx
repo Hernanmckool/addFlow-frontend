@@ -1,10 +1,21 @@
+import { type ReactNode, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useParams, useNavigate } from '@tanstack/react-router'
 import { AxiosError } from 'axios'
-import { fetchWorkOrder, transitionWorkOrder } from '@/lib/work-orders'
+import { CalendarClock, CheckCircle2, ClipboardList, Layers } from 'lucide-react'
+import { fetchWorkOrder, transitionWorkOrder, type WorkOrderAssetItem } from '@/lib/work-orders'
 import { EvidenceGallery } from '@/components/evidences/evidence-gallery'
 import { EvidenceUpload } from '@/components/evidences/evidence-upload'
-import { useState } from 'react'
+import { PageHeader } from '@/design-system/components/PageHeader'
+import { SectionCard } from '@/design-system/components/SectionCard'
+import { AppMetricCard } from '@/design-system/components/AppMetricCard'
+import { AppBadge } from '@/design-system/components/AppBadge'
+import { AppButton } from '@/design-system/components/AppButton'
+import { AppTable } from '@/design-system/components/AppTable'
+import { EmptyState } from '@/design-system/components/EmptyState'
+import { LoadingState } from '@/design-system/components/LoadingState'
+
+type BadgeVariant = 'success' | 'warning' | 'danger' | 'info' | 'neutral' | 'purple'
 
 const TYPE_LABELS: Record<string, string> = {
   instalacion: 'Instalación',
@@ -12,35 +23,41 @@ const TYPE_LABELS: Record<string, string> = {
   inspeccion: 'Inspección',
 }
 
-const STATUS_LABELS: Record<string, string> = {
-  pending: 'Pendiente',
-  assigned: 'Asignada',
-  in_progress: 'En Progreso',
-  completed: 'Completada',
-  cancelled: 'Cancelada',
+const STATUS_META: Record<string, { label: string; badge: BadgeVariant }> = {
+  pending: { label: 'Pendiente', badge: 'warning' },
+  assigned: { label: 'Asignada', badge: 'info' },
+  in_progress: { label: 'En progreso', badge: 'purple' },
+  completed: { label: 'Completada', badge: 'success' },
+  cancelled: { label: 'Cancelada', badge: 'danger' },
 }
 
-const STATUS_COLORS: Record<string, string> = {
-  pending: 'bg-yellow-100 text-yellow-700',
-  assigned: 'bg-blue-100 text-blue-700',
-  in_progress: 'bg-indigo-100 text-indigo-700',
-  completed: 'bg-green-100 text-green-700',
-  cancelled: 'bg-red-100 text-red-700',
+// Same targets/flow as before — only styling is refined.
+const TRANSITIONS: Record<string, { target: string }[]> = {
+  pending: [{ target: 'assigned' }, { target: 'cancelled' }],
+  assigned: [{ target: 'in_progress' }, { target: 'cancelled' }],
+  in_progress: [{ target: 'completed' }, { target: 'cancelled' }],
 }
 
-const TRANSITIONS: Record<string, { label: string; target: string; color: string }[]> = {
-  pending: [
-    { label: 'Marcar Asignada', target: 'assigned', color: 'bg-blue-600 hover:bg-blue-700' },
-    { label: 'Cancelar', target: 'cancelled', color: 'bg-red-600 hover:bg-red-700' },
-  ],
-  assigned: [
-    { label: 'Iniciar', target: 'in_progress', color: 'bg-indigo-600 hover:bg-indigo-700' },
-    { label: 'Cancelar', target: 'cancelled', color: 'bg-red-600 hover:bg-red-700' },
-  ],
-  in_progress: [
-    { label: 'Completar', target: 'completed', color: 'bg-green-600 hover:bg-green-700' },
-    { label: 'Cancelar', target: 'cancelled', color: 'bg-red-600 hover:bg-red-700' },
-  ],
+const ACTION_META: Record<string, { label: string; variant: 'primary' | 'secondary' }> = {
+  assigned: { label: 'Marcar asignada', variant: 'primary' },
+  in_progress: { label: 'Iniciar', variant: 'primary' },
+  completed: { label: 'Completar', variant: 'primary' },
+  cancelled: { label: 'Cancelar', variant: 'secondary' },
+}
+
+function getStatusMeta(status: string): { label: string; badge: BadgeVariant } {
+  return STATUS_META[status] ?? { label: status, badge: 'neutral' }
+}
+
+function getTypeLabel(type: string): string {
+  return TYPE_LABELS[type] ?? type
+}
+
+function formatDate(value?: string | null): string {
+  if (!value) return '—'
+  const d = new Date(value)
+  if (Number.isNaN(d.getTime())) return '—'
+  return d.toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' })
 }
 
 export function WorkOrderShowPage() {
@@ -65,127 +82,198 @@ export function WorkOrderShowPage() {
     onError: (error) => {
       if (error instanceof AxiosError && error.response) {
         const data = error.response.data as Record<string, unknown>
-        setActionError(String(data.message ?? 'Error en la transición.'))
+        setActionError(String(data.message ?? 'No se pudo cambiar el estado.'))
+      } else {
+        setActionError('No se pudo cambiar el estado.')
       }
     },
   })
 
-  if (isLoading) return <p className="text-gray-500">Cargando OT...</p>
-  if (!workOrder) return <p className="text-gray-500">Orden no encontrada.</p>
+  if (isLoading) return <LoadingState />
 
+  if (!workOrder) {
+    return (
+      <div>
+        <PageHeader title="Orden no encontrada" secondaryAction={{ label: '← Órdenes', to: '/ordenes' }} />
+        <EmptyState
+          title="No encontramos esta orden de trabajo"
+          description="Es posible que haya sido eliminada o que el enlace sea incorrecto."
+          actionLabel="Volver al listado"
+          actionTo="/ordenes"
+        />
+      </div>
+    )
+  }
+
+  const status = getStatusMeta(workOrder.status)
   const availableTransitions = TRANSITIONS[workOrder.status] ?? []
+  const assets = workOrder.work_order_assets ?? []
+  const showEvidences = workOrder.status === 'in_progress' || workOrder.status === 'completed'
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h2 className="text-2xl font-bold text-gray-900">
-            {TYPE_LABELS[workOrder.type] ?? workOrder.type}
-          </h2>
-          <p className="text-sm text-gray-500">
-            Campaña: {workOrder.campaign.name} · Programada: {workOrder.scheduled_date}
-          </p>
-        </div>
-        <span className={`text-sm px-3 py-1 rounded-full font-medium ${STATUS_COLORS[workOrder.status]}`}>
-          {STATUS_LABELS[workOrder.status] ?? workOrder.status}
-        </span>
-      </div>
-
-      {availableTransitions.length > 0 && (
-        <div className="flex gap-2 mb-6">
-          {availableTransitions.map((t) => (
-            <button
-              key={t.target}
-              onClick={() => { setActionError(null); transitionMutation.mutate(t.target) }}
-              disabled={transitionMutation.isPending}
-              className={`text-white px-4 py-2 rounded-md text-sm font-medium disabled:opacity-50 ${t.color}`}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-      )}
+      <PageHeader
+        title={getTypeLabel(workOrder.type)}
+        description={`${workOrder.campaign.name} · ${status.label}`}
+        actions={
+          <>
+            <AppButton type="button" variant="secondary" onClick={() => navigate({ to: '/ordenes' })}>
+              Volver a órdenes
+            </AppButton>
+            {availableTransitions.map((t) => {
+              const meta = ACTION_META[t.target] ?? { label: t.target, variant: 'secondary' as const }
+              return (
+                <AppButton
+                  key={t.target}
+                  type="button"
+                  variant={meta.variant}
+                  disabled={transitionMutation.isPending}
+                  onClick={() => {
+                    setActionError(null)
+                    transitionMutation.mutate(t.target)
+                  }}
+                >
+                  {meta.label}
+                </AppButton>
+              )
+            })}
+          </>
+        }
+      />
 
       {actionError && (
-        <div className="bg-red-50 border border-red-200 rounded-md p-4 mb-4">
-          <p className="text-sm text-red-700">{actionError}</p>
+        <div className="mb-4 rounded-[12px] border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-[13px] text-[#DC2626]">
+          {actionError}
         </div>
       )}
 
-      {/* Details */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
-        <div className="bg-white rounded-lg border p-4">
-          <p className="text-sm text-gray-500">Asignado a</p>
-          <p className="font-medium">{workOrder.assigned_to?.name ?? 'Sin asignar'}</p>
-        </div>
-        <div className="bg-white rounded-lg border p-4">
-          <p className="text-sm text-gray-500">Completada</p>
-          <p className="font-medium">{workOrder.completed_date ?? '—'}</p>
-        </div>
-      </div>
-
-      {workOrder.description && (
-        <div className="bg-white rounded-lg border p-4 mb-4">
-          <p className="text-sm text-gray-500 mb-1">Descripción</p>
-          <p className="text-sm text-gray-700">{workOrder.description}</p>
-        </div>
-      )}
-
-      {/* Assets */}
-      <div className="bg-white rounded-lg border overflow-hidden">
-        <div className="px-4 py-3 border-b bg-gray-50">
-          <h3 className="text-sm font-semibold text-gray-700">
-            Activos ({workOrder.work_order_assets.length})
-          </h3>
-        </div>
-        <table className="w-full text-sm">
-          <thead className="border-b">
-            <tr>
-              <th className="text-left px-4 py-2 font-medium text-gray-600">Activo</th>
-              <th className="text-left px-4 py-2 font-medium text-gray-600">Desde</th>
-              <th className="text-left px-4 py-2 font-medium text-gray-600">Hasta</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y">
-            {workOrder.work_order_assets.map((woa) => (
-              <tr key={woa.id}>
-                <td className="px-4 py-3">
-                  <div className="font-medium">{woa.campaign_asset.asset.name}</div>
-                  {woa.campaign_asset.asset.code && (
-                    <div className="text-xs text-gray-500 font-mono">{woa.campaign_asset.asset.code}</div>
-                  )}
-                </td>
-                <td className="px-4 py-3 text-gray-600">{woa.campaign_asset.starts_at}</td>
-                <td className="px-4 py-3 text-gray-600">{woa.campaign_asset.ends_at}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Evidences */}
-      {(workOrder.status === 'in_progress' || workOrder.status === 'completed') && (
-        <div className="mt-6">
-          <h3 className="text-lg font-semibold text-gray-900 mb-4">Evidencias</h3>
-          <EvidenceUpload
-            workOrderId={workOrder.id}
-            campaignAssets={workOrder.work_order_assets.map((woa) => ({
-              id: woa.campaign_asset.id,
-              asset: woa.campaign_asset.asset,
-            }))}
-          />
-          <div className="mt-4">
-            <EvidenceGallery workOrderId={workOrder.id} />
+      {/* Resumen */}
+      <div className="mb-8 grid grid-cols-2 md:grid-cols-4 gap-4">
+        <AppMetricCard icon={Layers} label="Activos" value={String(assets.length)} />
+        <AppMetricCard icon={CalendarClock} label="Programada" value={formatDate(workOrder.scheduled_date)} />
+        <AppMetricCard icon={CheckCircle2} label="Completada" value={formatDate(workOrder.completed_date)} />
+        <div className="rounded-[16px] border border-[#E5E7EB]/80 bg-white p-5">
+          <div className="mb-3 flex items-center gap-2">
+            <div className="flex h-7 w-7 items-center justify-center rounded-[8px] bg-[#F3F4F6]">
+              <ClipboardList className="h-4 w-4 text-[#64748B]" />
+            </div>
+            <span className="text-[12px] font-medium uppercase tracking-wide text-[#64748B]">Estado</span>
           </div>
+          <AppBadge label={status.label} variant={status.badge} />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        {/* Información */}
+        <div className="lg:col-span-1">
+          <SectionCard title="Información">
+            <div>
+              <InfoRow label="Campaña">{workOrder.campaign.name}</InfoRow>
+              <InfoRow label="Tipo">{getTypeLabel(workOrder.type)}</InfoRow>
+              <InfoRow label="Estado">
+                <AppBadge label={status.label} variant={status.badge} />
+              </InfoRow>
+              <InfoRow label="Programada">{formatDate(workOrder.scheduled_date)}</InfoRow>
+              <InfoRow label="Completada">{formatDate(workOrder.completed_date)}</InfoRow>
+              <InfoRow label="Asignado a">{workOrder.assigned_to?.name ?? 'Sin asignar'}</InfoRow>
+            </div>
+          </SectionCard>
+
+          {workOrder.description && (
+            <div className="mt-6">
+              <SectionCard title="Descripción">
+                <p className="text-[13px] leading-relaxed text-[#64748B]">{workOrder.description}</p>
+              </SectionCard>
+            </div>
+          )}
+
+          {workOrder.notes && (
+            <div className="mt-6">
+              <SectionCard title="Notas">
+                <p className="text-[13px] leading-relaxed text-[#64748B]">{workOrder.notes}</p>
+              </SectionCard>
+            </div>
+          )}
+        </div>
+
+        {/* Activos */}
+        <div className="lg:col-span-2">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-[13px] font-semibold text-[#0F172A]">Activos</h2>
+            <span className="text-[12px] text-[#64748B]">
+              {assets.length} {assets.length === 1 ? 'activo' : 'activos'}
+            </span>
+          </div>
+
+          {assets.length === 0 ? (
+            <EmptyState title="Sin activos" description="Esta orden no tiene activos asociados." />
+          ) : (
+            <AppTable<WorkOrderAssetItem>
+              data={assets}
+              keyExtractor={(woa) => woa.id}
+              columns={[
+                {
+                  key: 'asset',
+                  header: 'Activo',
+                  render: (woa) => (
+                    <span className="font-medium text-[#0F172A]">{woa.campaign_asset.asset.name}</span>
+                  ),
+                },
+                {
+                  key: 'code',
+                  header: 'Código',
+                  render: (woa) => (
+                    <span className="font-mono text-[12px] text-[#64748B]">
+                      {woa.campaign_asset.asset.code ?? '—'}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'from',
+                  header: 'Desde',
+                  render: (woa) => (
+                    <span className="text-[#64748B]">{formatDate(woa.campaign_asset.starts_at)}</span>
+                  ),
+                },
+                {
+                  key: 'to',
+                  header: 'Hasta',
+                  render: (woa) => (
+                    <span className="text-[#64748B]">{formatDate(woa.campaign_asset.ends_at)}</span>
+                  ),
+                },
+              ]}
+            />
+          )}
+        </div>
+      </div>
+
+      {/* Evidencias */}
+      {showEvidences && (
+        <div className="mt-6">
+          <SectionCard title="Evidencias">
+            <EvidenceUpload
+              workOrderId={workOrder.id}
+              campaignAssets={workOrder.work_order_assets.map((woa) => ({
+                id: woa.campaign_asset.id,
+                asset: woa.campaign_asset.asset,
+              }))}
+            />
+            <div className="mt-4">
+              <EvidenceGallery workOrderId={workOrder.id} />
+            </div>
+          </SectionCard>
         </div>
       )}
+    </div>
+  )
+}
 
-      <div className="mt-6">
-        <button onClick={() => navigate({ to: '/ordenes' })}
-          className="border border-gray-300 text-gray-700 px-4 py-2 rounded-md text-sm hover:bg-gray-50">
-          ← Volver a órdenes
-        </button>
-      </div>
+function InfoRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-4 border-b border-[#F3F4F6] py-2.5 last:border-0">
+      <span className="text-[13px] text-[#64748B]">{label}</span>
+      <span className="text-right text-[13px] font-medium text-[#0F172A]">{children}</span>
     </div>
   )
 }
